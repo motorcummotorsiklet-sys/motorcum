@@ -1,3 +1,3 @@
-export const APP_VERSION = '1.0.135'
+export const APP_VERSION = '1.0.136'
 export const APP_AUTHOR = 'Eray YÖRÜK'
-export const BUILD_DATE = '2026-10-27'
+export const BUILD_DATE = '2026-12-23'

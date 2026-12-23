@@ -178,9 +178,33 @@ const AracFormModal = ({ musteriId, aracData, onKaydet, onIptal }) => {
     if (!form.plaka || !form.marka || !form.model) return setError('Plaka, marka ve model zorunludur.')
     setKayitEdiliyor(true)
     setError('')
+    const formatliPlaka = formatPlaka(form.plaka.trim())
+    const temizPlaka = formatliPlaka.toUpperCase().replace(/[^A-Z0-9]/g, '')
+    const hedefMusteriId = aracData?.musteri_id || musteriId
+
+    // Aynı plakanın aynı müşteride tekrar kayıt edilmesini engelle (başka müşteriye izin verilir)
+    if (hedefMusteriId) {
+      const { data: musteriAraclari } = await supabase
+        .from('araclar')
+        .select('id, plaka')
+        .eq('musteri_id', hedefMusteriId)
+
+      const ayniPlakaVar = (musteriAraclari || []).some(a => {
+        if (duzenleme && a.id === aracData.id) return false
+        const mevcutTemiz = (a.plaka || '').toUpperCase().replace(/[^A-Z0-9]/g, '')
+        return mevcutTemiz === temizPlaka
+      })
+
+      if (ayniPlakaVar) {
+        setError('Bu plaka bu müşteride zaten kayıtlı.')
+        setKayitEdiliyor(false)
+        return
+      }
+    }
+
     const payload = {
       ...form,
-      plaka: formatPlaka(form.plaka.trim()),
+      plaka: formatliPlaka,
       marka: form.marka.toUpperCase().trim(),
       model: form.model.toUpperCase().trim(),
       renk: form.renk?.toUpperCase().trim(),
@@ -195,8 +219,17 @@ const AracFormModal = ({ musteriId, aracData, onKaydet, onIptal }) => {
       const res = await supabase.from('araclar').insert({ ...payload, musteri_id: musteriId })
       err = res.error
     }
-    if (err) { setError(err.message.includes('unique') ? 'Bu plaka zaten kayıtlı.' : err.message); setKayitEdiliyor(false) }
-    else onKaydet()
+    if (err) {
+      const msg = err.message || ''
+      if (msg.includes('araclar_musteri_plaka_unique')) {
+        setError('Bu plaka bu müşteride zaten kayıtlı.')
+      } else if (msg.includes('unique')) {
+        setError('Veritabanındaki eski plaka kısıtı nedeniyle kayıt engellendi. Lütfen Supabase SQL güncellemesini çalıştırın.')
+      } else {
+        setError(msg)
+      }
+      setKayitEdiliyor(false)
+    } else onKaydet()
   }
 
   return (
