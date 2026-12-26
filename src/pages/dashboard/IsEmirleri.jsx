@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext'
 import { IconTool, IconClock, IconLira, IconClipboard, IconTrendUp, IconAlert, IconPlus, IconSearch, IconFilter } from '../../components/Icons'
 import CustomSelect from '../../components/dashboard/CustomSelect'
 import { broadcastYoneticiBildirimi } from '../../utils/pwaBildirim'
+import { tumKayitlariCek } from '../../utils/supabaseHelpers'
 
 const DURUMLAR = ['bekliyor', 'devam_ediyor', 'tamamlandi', 'teslim_edildi', 'iptal']
 const DURUMLAR_TR = { bekliyor: 'Bekliyor', devam_ediyor: 'Devam Ediyor', tamamlandi: 'Tamamlandı', teslim_edildi: 'Teslim Edildi', iptal: 'İptal' }
@@ -143,10 +144,10 @@ const IsEmriForm = ({ onKaydet, onIptal }) => {
 
   useEffect(() => {
     Promise.all([
-      supabase.from('musteriler').select('id, ad, soyad, telefon').order('ad'),
-      supabase.from('araclar').select('id, plaka, marka, model, musteri_id'),
+      tumKayitlariCek(() => supabase.from('musteriler').select('id, ad, soyad, telefon').order('ad').order('id')),
+      tumKayitlariCek(() => supabase.from('araclar').select('id, plaka, marka, model, musteri_id').order('id')),
       supabase.from('personel').select('id, ad, soyad').eq('aktif', true).order('ad'),
-      supabase.from('parcalar').select('*').eq('aktif', true).order('isim'),
+      tumKayitlariCek(() => supabase.from('parcalar').select('*').eq('aktif', true).order('isim').order('id')),
     ]).then(([m, a, p, prc]) => {
       setMusteriler(m.data || [])
       setAraclar(a.data || [])
@@ -747,7 +748,7 @@ const ParcaYonetim = ({ isEmriId, parcalar, setParcalar, kapali = false, onTutar
   const [silmeOnayId, setSilmeOnayId] = useState(null)
 
   useEffect(() => {
-    supabase.from('parcalar').select('*').eq('aktif', true).order('isim')
+    tumKayitlariCek(() => supabase.from('parcalar').select('*').eq('aktif', true).order('isim').order('id'))
       .then(({ data }) => setParcaListesi(data || []))
   }, [])
 
@@ -1410,28 +1411,28 @@ const IsEmirleri = ({ acikIsEmri, onAcikIsEmriTemizle }) => {
       setKisiselPersonelId(personelId)
     }
 
-    let isQuery = supabase
-      .from('is_emirleri')
-      .select('*, musteriler(ad, soyad, telefon), araclar(plaka, marka, model, yil, renk, km), personel(ad, soyad)')
-      .order('created_at', { ascending: false })
+    // Sinirli rol ise ve personel kaydı yoksa hiç iş gösterme
+    if (sinirli && !personelId) {
+      setIsler([])
+      setMusteriler([])
+      setPersonelList([])
+      setLoading(false)
+      return
+    }
 
-    // Sinirli rol ise sadece kendi işlerini getir
-    if (sinirli) {
-      if (personelId) {
-        isQuery = isQuery.eq('personel_id', personelId)
-      } else {
-        // Personel kaydı yoksa hiç iş gösterme
-        setIsler([])
-        setMusteriler([])
-        setPersonelList([])
-        setLoading(false)
-        return
-      }
+    const buildIsQuery = () => {
+      let q = supabase
+        .from('is_emirleri')
+        .select('*, musteriler(ad, soyad, telefon), araclar(plaka, marka, model, yil, renk, km), personel(ad, soyad)')
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: true })
+      if (sinirli && personelId) q = q.eq('personel_id', personelId)
+      return q
     }
 
     const [isRes, mRes, pRes] = await Promise.all([
-      isQuery,
-      supabase.from('musteriler').select('id, ad, soyad').order('ad'),
+      tumKayitlariCek(buildIsQuery),
+      tumKayitlariCek(() => supabase.from('musteriler').select('id, ad, soyad').order('ad').order('id')),
       supabase.from('personel').select('id, ad, soyad').eq('aktif', true).order('ad'),
     ])
     setIsler(isRes.data || [])

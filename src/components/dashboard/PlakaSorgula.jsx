@@ -1,5 +1,6 @@
 import { useState, useRef } from 'react'
 import { supabase } from '../../supabaseClient'
+import { tumKayitlariCek } from '../../utils/supabaseHelpers'
 
 const formatPlaka = (plaka) => {
   if (!plaka) return ''
@@ -47,7 +48,9 @@ const PlakaSorgula = ({ acik, onKapat, onIsEmriAc }) => {
     setDurum('yukleniyor')
     const hedefNormalize = normalizeEt(plakaMetni)
 
-    const { data: araclar, error } = await supabase.from('araclar').select('*, musteriler(id, ad, soyad, telefon)')
+    const { data: araclar, error } = await tumKayitlariCek(() =>
+      supabase.from('araclar').select('*, musteriler(id, ad, soyad, telefon)').order('created_at', { ascending: false }).order('id', { ascending: true })
+    )
 
     if (error) {
       setDurum('hata')

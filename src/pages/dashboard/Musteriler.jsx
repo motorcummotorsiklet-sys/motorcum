@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import { supabase } from '../../supabaseClient'
+import { tumKayitlariCek } from '../../utils/supabaseHelpers'
 import SearchableSelect from '../../components/dashboard/SearchableSelect'
 import CustomSelect from '../../components/dashboard/CustomSelect'
 import RuhsatTarama from '../../components/dashboard/RuhsatTarama'
@@ -663,7 +664,7 @@ const Musteriler = ({ onIsEmriAc }) => {
   const fetchData = async (aramaQuery = '') => {
     setLoading(true)
     const [aracRes] = await Promise.all([
-      supabase.from('araclar').select('musteri_id, plaka'),
+      tumKayitlariCek(() => supabase.from('araclar').select('musteri_id, plaka').order('id')),
     ])
     setAraclar(aracRes.data || [])
 

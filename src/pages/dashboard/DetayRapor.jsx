@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { supabase } from '../../supabaseClient'
 import { useAuth } from '../../context/AuthContext'
+import { tumKayitlariCek, inIleTumKayitlariCek } from '../../utils/supabaseHelpers'
 
 // Türkiye plaka standart formatı
 const formatPlaka = (plaka) => {
@@ -257,9 +258,12 @@ const DetayRapor = () => {
     // "Parça İçeriyor" filtresi varsa önce hangi iş emirlerinin bu parçayı içerdiğini bul
     let parcaIcerirIdListesi = null
     if (mod === 'is_emri' && ozelKosullar.length > 0) {
-      let altSorgu = supabase.from('is_emri_parcalari').select('is_emri_id')
-      ozelKosullar.forEach(k => { altSorgu = altSorgu.ilike('parca_isim', `%${k.deger}%`) })
-      const { data: eslesenler } = await altSorgu
+      const { data: eslesenler, error: altErr } = await tumKayitlariCek(() => {
+        let altSorgu = supabase.from('is_emri_parcalari').select('is_emri_id').order('id', { ascending: true })
+        ozelKosullar.forEach(k => { altSorgu = altSorgu.ilike('parca_isim', `%${k.deger}%`) })
+        return altSorgu
+      })
+      if (altErr) { setHata('Rapor oluşturulamadı: ' + altErr.message); setYukleniyor(false); return }
       parcaIcerirIdListesi = [...new Set((eslesenler || []).map(r => r.is_emri_id))]
       if (parcaIcerirIdListesi.length === 0) {
         setSonuc({ alanlar: alanNesneleri, satirlar: [], mod })
@@ -269,7 +273,7 @@ const DetayRapor = () => {
     }
 
     if (mod === 'is_emri') {
-      const ieKolonlar = new Set(['id', 'is_emri_no'])
+      const ieKolonlar = new Set(['id', 'is_emri_no', 'created_at'])
       const musteriKolonlar = new Set(), aracKolonlar = new Set(), personelKolonlar = new Set()
       let parcaOzetGerekli = false
 
@@ -286,17 +290,31 @@ const DetayRapor = () => {
       if (aracKolonlar.size > 0) selectStr += `,araclar${innerGerekli.has('araclar') ? '!inner' : ''}(${[...aracKolonlar].join(',')})`
       if (personelKolonlar.size > 0) selectStr += `,personel${innerGerekli.has('personel') ? '!inner' : ''}(${[...personelKolonlar].join(',')})`
 
-      let sorgu = supabase.from('is_emirleri').select(selectStr).order('created_at', { ascending: false })
-      sorgu = kosullariUygula(sorgu, normalKosullar, katalog)
-      if (parcaIcerirIdListesi) sorgu = sorgu.in('id', parcaIcerirIdListesi)
-
-      const { data, error } = await sorgu.limit(1000)
+      let data, error
+      if (parcaIcerirIdListesi) {
+        const res = await inIleTumKayitlariCek((dilim) => {
+          let sorgu = supabase.from('is_emirleri').select(selectStr).in('id', dilim).order('created_at', { ascending: false }).order('id', { ascending: true })
+          return kosullariUygula(sorgu, normalKosullar, katalog)
+        }, parcaIcerirIdListesi)
+        data = res.data
+        error = res.error
+        if (data) data.sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
+      } else {
+        const res = await tumKayitlariCek(() => {
+          let sorgu = supabase.from('is_emirleri').select(selectStr).order('created_at', { ascending: false }).order('id', { ascending: true })
+          return kosullariUygula(sorgu, normalKosullar, katalog)
+        })
+        data = res.data
+        error = res.error
+      }
       if (error) { setHata('Rapor oluşturulamadı: ' + error.message); setYukleniyor(false); return }
 
       let parcaOzetMap = {}
       if (parcaOzetGerekli && (data || []).length > 0) {
         const isEmriIdler = data.map(r => r.id)
-        const { data: parcaData } = await supabase.from('is_emri_parcalari').select('is_emri_id, parca_isim, miktar, toplam').in('is_emri_id', isEmriIdler)
+        const { data: parcaData } = await inIleTumKayitlariCek((dilim) =>
+          supabase.from('is_emri_parcalari').select('is_emri_id, parca_isim, miktar, toplam').in('is_emri_id', dilim).order('id', { ascending: true })
+        , isEmriIdler)
         ;(parcaData || []).forEach(p => {
           if (!parcaOzetMap[p.is_emri_id]) parcaOzetMap[p.is_emri_id] = { sayi: 0, liste: [], toplam: 0 }
           parcaOzetMap[p.is_emri_id].sayi += 1
@@ -343,10 +361,10 @@ const DetayRapor = () => {
       let selectStr = [...pKolonlar].join(',')
       if (ieAltSelect) selectStr += `,is_emirleri${innerGerekli.has('is_emirleri') ? '!inner' : ''}(${ieAltSelect})`
 
-      let sorgu = supabase.from('is_emri_parcalari').select(selectStr).order('created_at', { ascending: false })
-      sorgu = kosullariUygulaParca(sorgu, normalKosullar, katalog)
-
-      const { data, error } = await sorgu.limit(1000)
+      const { data, error } = await tumKayitlariCek(() => {
+        let sorgu = supabase.from('is_emri_parcalari').select(selectStr).order('created_at', { ascending: false }).order('id', { ascending: true })
+        return kosullariUygulaParca(sorgu, normalKosullar, katalog)
+      })
       if (error) { setHata('Rapor oluşturulamadı: ' + error.message); setYukleniyor(false); return }
 
       let satirlar = (data || []).map(row => {

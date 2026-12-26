@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { supabase } from '../../supabaseClient'
 import { useAuth } from '../../context/AuthContext'
 import CustomSelect from '../../components/dashboard/CustomSelect'
+import { tumKayitlariCek } from '../../utils/supabaseHelpers'
 
 // Türkiye telefon formatı
 const formatTelefon = (tel) => {
@@ -221,14 +222,14 @@ const BayiHesaplari = () => {
   useEffect(() => { fetchBayiler(); fetchParcaListesi() }, [])
 
   const fetchParcaListesi = async () => {
-    const { data } = await supabase.from('parcalar').select('*').eq('aktif', true).order('isim')
+    const { data } = await tumKayitlariCek(() => supabase.from('parcalar').select('*').eq('aktif', true).order('isim').order('id'))
     setParcaListesi(data || [])
   }
 
   const fetchBayiler = async () => {
     setLoading(true)
     const { data: bayilerData } = await supabase.from('bayiler').select('*').order('dukkan_adi')
-    const { data: hareketData } = await supabase.from('bayi_hareketleri').select('bayi_id, tip, tutar')
+    const { data: hareketData } = await tumKayitlariCek(() => supabase.from('bayi_hareketleri').select('bayi_id, tip, tutar').order('id'))
 
     const bakiyeMap = {}
     let toplamTahsilatToplami = 0
@@ -246,7 +247,9 @@ const BayiHesaplari = () => {
   }
 
   const fetchHareketler = async (bayiId) => {
-    const { data } = await supabase.from('bayi_hareketleri').select('*').eq('bayi_id', bayiId).order('tarih', { ascending: false }).order('created_at', { ascending: false })
+    const { data } = await tumKayitlariCek(() =>
+      supabase.from('bayi_hareketleri').select('*').eq('bayi_id', bayiId).order('tarih', { ascending: false }).order('created_at', { ascending: false }).order('id')
+    )
     const liste = data || []
     setHareketler(liste)
     // Kalan Bakiye'yi taze veriden anında hesaplayıp seçili bayiye yansıt —
@@ -486,11 +489,13 @@ td{padding:7px 8px;border-bottom:1px solid #eee;font-size:11.5px}
 
   const raporGetir = async () => {
     setRaporYukleniyor(true)
-    let sorgu = supabase.from('bayi_hareketleri').select('bayi_id, tip, tutar, tarih, bayiler(dukkan_adi)')
-    if (raporBaslangic) sorgu = sorgu.gte('tarih', raporBaslangic)
-    if (raporBitis) sorgu = sorgu.lte('tarih', raporBitis)
-    if (raporBayiFiltre) sorgu = sorgu.eq('bayi_id', raporBayiFiltre)
-    const { data } = await sorgu
+    const { data } = await tumKayitlariCek(() => {
+      let sorgu = supabase.from('bayi_hareketleri').select('bayi_id, tip, tutar, tarih, bayiler(dukkan_adi)').order('id')
+      if (raporBaslangic) sorgu = sorgu.gte('tarih', raporBaslangic)
+      if (raporBitis) sorgu = sorgu.lte('tarih', raporBitis)
+      if (raporBayiFiltre) sorgu = sorgu.eq('bayi_id', raporBayiFiltre)
+      return sorgu
+    })
 
     const grupMap = {}
     ;(data || []).forEach(h => {

@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { supabase } from '../../supabaseClient'
+import { tumKayitlariCek } from '../../utils/supabaseHelpers'
 import CustomSelect from '../../components/dashboard/CustomSelect'
 
 const PARCA_KATEGORILERI = ['Motor', 'Fren', 'Elektrik', 'Süspansiyon', 'Şanzıman', 'Kaporta', 'Egzoz', 'Filtre', 'Yağ', 'Lastik', 'Zincir', 'Aydınlatma', 'Diğer']
@@ -208,7 +209,7 @@ const IsEmriTanimlamalari = () => {
   useEffect(() => { fetchParcalar() }, [])
 
   const fetchParcalar = async () => {
-    const { data } = await supabase.from('parcalar').select('*').eq('aktif', true).order('kategori').order('isim')
+    const { data } = await tumKayitlariCek(() => supabase.from('parcalar').select('*').eq('aktif', true).order('kategori').order('isim').order('id'))
     setParcalar(data || [])
     setLoading(false)
   }

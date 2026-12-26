@@ -34,19 +34,38 @@ const GenelBakis = ({ onIsEmriAc, onPlakaSorgulaAc, plakaSorgulaGorunur }) => {
       .select('id, durum, toplam_tutar, created_at, is_emri_no, musteri_id, arac_id, musteriler(ad,soyad), araclar(plaka,marka,model), personel(ad,soyad)')
       .order('created_at', { ascending: false }).limit(10)
 
-    if (sinirli && personelId) isQuery = isQuery.eq('personel_id', personelId)
-    else if (sinirli && !personelId) isQuery = isQuery.eq('personel_id', 'none')
+    let aktifQuery = supabase
+      .from('is_emirleri')
+      .select('id', { count: 'exact', head: true })
+      .in('durum', ['bekliyor', 'devam_ediyor'])
 
-    const [musteriler, araclar, isEmirleri, bugunTamamlanan] = await Promise.all([
+    let bekleyenQuery = supabase
+      .from('is_emirleri')
+      .select('id', { count: 'exact', head: true })
+      .eq('durum', 'bekliyor')
+
+    if (sinirli && personelId) {
+      isQuery = isQuery.eq('personel_id', personelId)
+      aktifQuery = aktifQuery.eq('personel_id', personelId)
+      bekleyenQuery = bekleyenQuery.eq('personel_id', personelId)
+    } else if (sinirli && !personelId) {
+      isQuery = isQuery.eq('personel_id', 'none')
+      aktifQuery = aktifQuery.eq('personel_id', 'none')
+      bekleyenQuery = bekleyenQuery.eq('personel_id', 'none')
+    }
+
+    const [musteriler, araclar, isEmirleri, aktifRes, bekleyenRes, bugunTamamlanan] = await Promise.all([
       supabase.from('musteriler').select('id', { count: 'exact', head: true }),
       supabase.from('araclar').select('id', { count: 'exact', head: true }),
       isQuery,
+      aktifQuery,
+      bekleyenQuery,
       supabase.from('is_emirleri').select('id, toplam_tutar').in('durum', ['tamamlandi','teslim_edildi']).gte('updated_at', bugun.toISOString()),
     ])
 
     const tumIsler = isEmirleri.data || []
-    const aktif = tumIsler.filter(i => ['bekliyor', 'devam_ediyor'].includes(i.durum)).length
-    const bekleyen = tumIsler.filter(i => i.durum === 'bekliyor').length
+    const aktif = aktifRes.count || 0
+    const bekleyen = bekleyenRes.count || 0
     const bugunCiro = (bugunTamamlanan.data || []).reduce((s, i) => s + (i.toplam_tutar || 0), 0)
 
     setStats({

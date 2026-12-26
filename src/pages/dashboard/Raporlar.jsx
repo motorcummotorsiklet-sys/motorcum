@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useAuth } from '../../context/AuthContext'
 import { supabase } from '../../supabaseClient'
+import { tumKayitlariCek } from '../../utils/supabaseHelpers'
 
 // Bar chart - flex tabanlı, responsive
 const BarChart = ({ data, color = '#e5484d', onBarClick }) => {
@@ -108,12 +109,15 @@ const Raporlar = () => {
       bitis = new Date(simdi.getFullYear() + 1, 0, 1)
     }
 
-    const { data: isler } = await supabase
-      .from('is_emirleri')
-      .select('*, musteriler(ad,soyad), araclar(plaka,marka,model), personel(ad,soyad)')
-      .gte('created_at', baslangic.toISOString())
-      .lt('created_at', bitis.toISOString())
-      .order('created_at', { ascending: true })
+    const { data: isler } = await tumKayitlariCek(() =>
+      supabase
+        .from('is_emirleri')
+        .select('*, musteriler(ad,soyad), araclar(plaka,marka,model), personel(ad,soyad)')
+        .gte('created_at', baslangic.toISOString())
+        .lt('created_at', bitis.toISOString())
+        .order('created_at', { ascending: true })
+        .order('id', { ascending: true })
+    )
 
     const liste = isler || []
 
